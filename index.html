@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OKX钱包-Aptos消息签名</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+        body {
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 0 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .btn {
+            background: #0070f3;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 0;
+        }
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .input-group {
+            margin: 20px 0;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #555;
+        }
+        textarea, input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f8f8;
+            border-radius: 5px;
+            word-break: break-all;
+        }
+        .error {
+            color: #ff4444;
+            margin: 10px 0;
+        }
+        .success {
+            color: #00C851;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>OKX钱包 - Aptos消息签名工具</h1>
+        
+        <!-- 钱包连接区域 -->
+        <div class="wallet-section">
+            <button id="connectWallet" class="btn">连接OKX钱包</button>
+            <div id="walletStatus" class="success"></div>
+            <div id="errorMsg" class="error"></div>
+        </div>
+
+        <!-- 签名区域 -->
+        <div class="input-group">
+            <label for="message">待签名的消息：</label>
+            <textarea id="message" placeholder="请输入需要签名的文本，例如：确认转账100 APT到地址0x123...">测试消息：APTOS签名验证</textarea>
+            <button id="signMessage" class="btn" disabled>签名消息</button>
+        </div>
+
+        <!-- 签名结果 -->
+        <div class="result-section">
+            <label>签名结果：</label>
+            <div id="signatureResult" class="result"></div>
+            
+            <button id="verifySignature" class="btn" disabled>验证签名</button>
+            <div id="verifyResult" class="success"></div>
+        </div>
+    </div>
+
+    <!-- 引入Aptos SDK -->
+    <script src="https://unpkg.com/@aptos-labs/ts-sdk@1.9.1/dist/browser/index.global.js"></script>
+    <script>
+        // 全局变量
+        let aptos;
+        let currentAddress = null;
+
+        // DOM元素
+        const connectBtn = document.getElementById('connectWallet');
+        const signBtn = document.getElementById('signMessage');
+        const verifyBtn = document.getElementById('verifySignature');
+        const walletStatus = document.getElementById('walletStatus');
+        const errorMsg = document.getElementById('errorMsg');
+        const messageInput = document.getElementById('message');
+        const signatureResult = document.getElementById('signatureResult');
+        const verifyResult = document.getElementById('verifyResult');
+
+        // 初始化：检测OKX钱包
+        function init() {
+            if (!window.okxwallet || !window.okxwallet.aptos) {
+                errorMsg.textContent = "未检测到OKX钱包，请先安装OKX钱包插件！";
+                connectBtn.disabled = true;
+                return;
+            }
+            aptos = window.okxwallet.aptos;
+        }
+
+        // 连接钱包
+        connectBtn.addEventListener('click', async () => {
+            try {
+                errorMsg.textContent = "";
+                walletStatus.textContent = "正在连接钱包...";
+                
+                // 连接OKX钱包（Aptos）
+                const response = await aptos.connect();
+                
+                if (response && response.address) {
+                    currentAddress = response.address;
+                    walletStatus.textContent = `已连接：${shortenAddress(currentAddress)}`;
+                    signBtn.disabled = false;
+                    connectBtn.disabled = true;
+                }
+            } catch (err) {
+                errorMsg.textContent = `连接失败：${err.message}`;
+                walletStatus.textContent = "";
+            }
+        });
+
+        // 签名消息
+        signBtn.addEventListener('click', async () => {
+            try {
+                errorMsg.textContent = "";
+                verifyResult.textContent = "";
+                
+                const message = messageInput.value.trim();
+                if (!message) {
+                    errorMsg.textContent = "请输入需要签名的消息！";
+                    return;
+                }
+
+                // 1. 将文本消息转换为Uint8Array（Aptos签名要求）
+                const encoder = new TextEncoder();
+                const messageBytes = encoder.encode(message);
+
+                // 2. 调用OKX钱包签名
+                const signature = await aptos.signMessage({
+                    message: messageBytes,
+                    nonce: "123456", // 随机数，可自定义
+                    address: currentAddress,
+                    application: "Aptos签名工具", // 应用名称
+                    chainId: 1 // Aptos主网：1，测试网：2
+                });
+
+                // 显示签名结果
+                signatureResult.textContent = JSON.stringify(signature, null, 2);
+                verifyBtn.disabled = false;
+
+            } catch (err) {
+                errorMsg.textContent = `签名失败：${err.message}`;
+                signatureResult.textContent = "";
+            }
+        });
+
+        // 验证签名
+        verifyBtn.addEventListener('click', async () => {
+            try {
+                verifyResult.textContent = "正在验证签名...";
+                
+                const signatureData = JSON.parse(signatureResult.textContent);
+                const message = messageInput.value.trim();
+                
+                // 1. 转换消息为Uint8Array
+                const encoder = new TextEncoder();
+                const messageBytes = encoder.encode(message);
+
+                // 2. 使用Aptos SDK验证签名
+                const isValid = await Aptos.verifyMessage({
+                    message: messageBytes,
+                    signature: signatureData.signature,
+                    address: currentAddress
+                });
+
+                // 显示验证结果
+                if (isValid) {
+                    verifyResult.textContent = "✅ 签名验证成功！该签名由当前钱包地址合法签署。";
+                } else {
+                    verifyResult.textContent = "❌ 签名验证失败！签名无效或消息被篡改。";
+                }
+
+            } catch (err) {
+                verifyResult.textContent = `验证失败：${err.message}`;
+            }
+        });
+
+        // 辅助函数：缩短地址显示
+        function shortenAddress(address) {
+            if (!address) return "";
+            return address.slice(0, 6) + "..." + address.slice(-4);
+        }
+
+        // 页面加载时初始化
+        window.onload = init;
+    </script>
+</body>
+</html>
